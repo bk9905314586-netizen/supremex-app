@@ -15,14 +15,14 @@ class MatchResultDetailScreen extends StatelessWidget {
     final perKill = (match['perKill'] ?? '0').toString();
     final entryFee = (match['entryFee'] ?? '0').toString();
 
-    final List> winners = [];
+    final List<Map<String, dynamic>> winners = [];
     if (match['winners'] is List) {
       for (var w in (match['winners'] as List)) {
         if (w is Map) winners.add(Map<String, dynamic>.from(w));
       }
     }
 
-    final List> results = [];
+    final List<Map<String, dynamic>> results = [];
     if (match['results'] is List) {
       for (var r in (match['results'] as List)) {
         if (r is Map) results.add(Map<String, dynamic>.from(r));
@@ -66,7 +66,7 @@ class MatchResultDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _resultTableCard(String headerTitle, List> rows) {
+  Widget _resultTableCard(String headerTitle, List<Map<String, dynamic>> rows) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Column(

@@ -104,7 +104,7 @@ class _MyMatchesScreenState extends State<MyMatchesScreen> {
             return const SkeletonMatchLoader();
           }
 
-          final List> joinedMatches = [];
+          final List<Map<String, dynamic>> joinedMatches = [];
           if (snapshot.hasData && snapshot.data!.snapshot.exists && snapshot.data!.snapshot.value is Map) {
             final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
             raw.forEach((id, val) {

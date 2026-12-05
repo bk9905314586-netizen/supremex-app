@@ -16,7 +16,7 @@ class MyRewardsScreen extends StatelessWidget {
       body: StreamBuilder<DatabaseEvent>(
         stream: dbRef.child('rewards/$uid').onValue,
         builder: (context, snapshot) {
-          final List> list = [];
+          final List<Map<String, dynamic>> list = [];
           double totalEarn = 0;
           if (snapshot.hasData && snapshot.data!.snapshot.exists && snapshot.data!.snapshot.value is Map) {
             final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
@@ -57,7 +57,7 @@ class MyReferralsScreen extends StatelessWidget {
       body: StreamBuilder<DatabaseEvent>(
         stream: dbRef.child('referrals/$uid').onValue,
         builder: (context, snapshot) {
-          final List> list = [];
+          final List<Map<String, dynamic>> list = [];
           double totalEarn = 0;
           if (snapshot.hasData && snapshot.data!.snapshot.exists && snapshot.data!.snapshot.value is Map) {
             final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);

@@ -15,7 +15,7 @@ class _OnboardingSliderScreenState extends State<OnboardingSliderScreen> {
   int _pageIndex = 0;
   Timer? _autoSlideTimer;
 
-  final List> _slides = [
+  final List<Map<String, dynamic>> _slides = [
     {'title': 'REFER & EARN', 'desc': 'Invite your friends to play their favorite game\nand get rewarded'},
     {'title': 'SELECT A GAME', 'desc': 'Join the contest of your favorite game and\nwin real money'},
     {'title': 'JOIN A MATCH', 'desc': 'Join content as per your gameplay like SOLO,\nDUO or SQUAD'},

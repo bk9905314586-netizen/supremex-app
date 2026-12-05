@@ -46,7 +46,7 @@ class _TournamentListScreenState extends State<TournamentListScreen> {
             return const SkeletonMatchLoader();
           }
 
-          final List> matches = [];
+          final List<Map<String, dynamic>> matches = [];
           if (snapshot.hasData && snapshot.data!.snapshot.exists && snapshot.data!.snapshot.value is Map) {
             final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
             raw.forEach((id, val) {
