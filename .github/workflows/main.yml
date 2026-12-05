@@ -1,7 +1,3 @@
-cd /storage/emulated/0/DCIM/battle15_app
-mkdir -p .github/workflows
-
-cat << 'EOF' > .github/workflows/main.yml
 name: Build Flutter Release APK
 
 on:
@@ -53,8 +49,3 @@ jobs:
         with:
           name: supremex-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-EOF
-
-git add .github/workflows/main.yml
-git commit -m "Add fixed main.yml workflow for Supreme X APK"
-git push -u origin main
