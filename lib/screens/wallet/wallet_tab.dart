@@ -1,217 +1,137 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:iconsax/iconsax.dart';
 import '../../core/app_colors.dart';
+import '../home/main_nav_screen.dart';
 import 'add_money_screen.dart';
 import 'withdraw_screen.dart';
 import 'transactions_screen.dart';
 
-class WalletTab extends StatefulWidget {
-  const WalletTab({super.key});
+class WalletTabScreen extends StatefulWidget {
+  final String uid;
+  final Map<String, dynamic> userData;
+  final Map<String, dynamic> appSettings;
+  final VoidCallback onSupportTap;
+
+  const WalletTabScreen({super.key, required this.uid, required this.userData, required this.appSettings, required this.onSupportTap});
 
   @override
-  State<WalletTab> createState() => _WalletTabState();
+  State<WalletTabScreen> createState() => _WalletTabScreenState();
 }
 
-class _WalletTabState extends State<WalletTab> {
-  double deposited = 0.0;
-  double winning = 0.0;
-  int earnings = 0;
-  int payouts = 0;
-  bool showTutorialOverlay = false;
+class _WalletTabScreenState extends State<WalletTabScreen> with SingleTickerProviderStateMixin {
+  int _tutorialStep = 0;
+  late AnimationController _pulseCtrl;
+  late Animation<double> _pulseAnim;
 
   @override
   void initState() {
     super.initState();
-    _checkFirstTimeHint();
-    _listenWallet();
+    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
+    _pulseAnim = Tween<double>(begin: 0.90, end: 1.12).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
+    _checkTutorial();
   }
 
-  Future<void> _checkFirstTimeHint() async {
+  Future<void> _checkTutorial() async {
     final prefs = await SharedPreferences.getInstance();
-    final seen = prefs.getBool('seen_wallet_hint') ?? false;
-    if (!seen && mounted) {
-      setState(() => showTutorialOverlay = true);
+    final seen = prefs.getBool('wallet_tutorial_seen') ?? false;
+    if (!seen && mounted) setState(() => _tutorialStep = 1);
+  }
+
+  Future<void> _advanceTutorial() async {
+    if (_tutorialStep == 1) {
+      setState(() => _tutorialStep = 2);
+    } else if (_tutorialStep == 2) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('wallet_tutorial_seen', true);
+      if (mounted) setState(() => _tutorialStep = 0);
     }
   }
 
-  Future<void> _dismissHint() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('seen_wallet_hint', true);
-    if (mounted) setState(() => showTutorialOverlay = false);
-  }
-
-  void _listenWallet() {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    FirebaseDatabase.instance.ref('users/$uid').onValue.listen((event) {
-      final data = event.snapshot.value as Map?;
-      if (data != null && mounted) {
-        setState(() {
-          deposited = double.tryParse(data['depositBalance']?.toString() ?? '0') ?? 0.0;
-          winning = double.tryParse(data['winningBalance']?.toString() ?? '0') ?? 0.0;
-          earnings = int.tryParse(data['earnings']?.toString() ?? '0') ?? 0;
-          payouts = int.tryParse(data['payouts']?.toString() ?? '0') ?? 0;
-        });
-      }
-    });
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalBalance = deposited + winning;
+    final deposited = double.tryParse((widget.userData['deposited'] ?? 0).toString()) ?? 0.0;
+    final winning = double.tryParse((widget.userData['winning'] ?? 0).toString()) ?? 0.0;
+    final earnings = (widget.userData['earnings'] ?? 0).toString();
+    final payouts = (widget.userData['payouts'] ?? 0).toString();
+    final total = deposited + winning;
 
     return Stack(
       children: [
-        SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF190636),
-              borderRadius: BorderRadius.circular(14),
+        Column(
+          children: [
+            SupremeTopBar(userData: widget.userData, appSettings: widget.appSettings, onWalletTap: () {}, onSupportTap: widget.onSupportTap),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(color: kCardPurple, borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                  children: [
+                    _walletRow(label: 'Total Balance', value: total.toStringAsFixed(2), btnText: 'Transactions', onBtnTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TransactionsHistoryScreen(uid: widget.uid)))),
+                    const Divider(color: Colors.white12, height: 22),
+                    _walletRow(label: 'Deposited', value: deposited.toStringAsFixed(2), btnText: 'Add Coins', onBtnTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddMoneyScreen(uid: widget.uid, appSettings: widget.appSettings)))),
+                    const Divider(color: Colors.white12, height: 22),
+                    _walletRow(label: 'Winning', value: winning.toStringAsFixed(2), btnText: 'Withdraw', onBtnTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WithdrawMoneyScreen(uid: widget.uid, winningBalance: winning)))),
+                    const Divider(color: Colors.white12, height: 22),
+                    _walletRow(label: 'Earnings', value: earnings),
+                    const Divider(color: Colors.white12, height: 22),
+                    _walletRow(label: 'Payouts', value: payouts),
+                    const SizedBox(height: 16),
+                    const Text('Only winnings can be redeemed.', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    const SizedBox(height: 2),
+                    const Text('Fast Withdrawals, Processed Within 24 Hours!', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Row 1: Total Balance + Transactions
-                _walletRow(
-                  label: 'Total Balance',
-                  value: totalBalance.toStringAsFixed(2),
-                  buttonText: 'Transactions',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const TransactionsScreen()),
-                  ),
-                ),
-                const Divider(color: Colors.white30, height: 28),
-
-                // Row 2: Deposited + Add Coins
-                _walletRow(
-                  label: 'Deposited',
-                  value: deposited.toStringAsFixed(2),
-                  buttonText: 'Add Coins',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AddMoneyScreen()),
-                  ),
-                ),
-                const Divider(color: Colors.white30, height: 28),
-
-                // Row 3: Winning + Withdraw
-                _walletRow(
-                  label: 'Winning',
-                  value: winning.toStringAsFixed(2),
-                  buttonText: 'Withdraw',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const WithdrawScreen()),
-                  ),
-                ),
-                const Divider(color: Colors.white30, height: 28),
-
-                // Row 4: Earnings
-                const Text(
-                  'Earnings',
-                  style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$earnings',
-                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
-                ),
-                const Divider(color: Colors.white30, height: 28),
-
-                // Row 5: Payouts
-                const Text(
-                  'Payouts',
-                  style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$payouts',
-                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 24),
-
-                // Footer Note (Screenshot 6)
-                const Center(
-                  child: Column(
-                    children: [
-                      Text(
-                        'Only winnings can be redeemed.',
-                        style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Fast Withdrawals, Processed Within 24 Hours!',
-                        style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
-
-        // Screenshot 8: Interactive Spotlight Coachmark Overlay
-        if (showTutorialOverlay)
+        if (_tutorialStep > 0)
           GestureDetector(
-            onTap: _dismissHint,
+            onTap: _advanceTutorial,
             child: Container(
-              color: Colors.black.withOpacity(0.75),
-              width: double.infinity,
-              height: double.infinity,
+              color: Colors.black.withOpacity(0.76),
               child: Stack(
                 children: [
                   Positioned(
-                    top: 175,
-                    right: 14,
-                    child: Container(
-                      width: 195,
-                      height: 195,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.primaryPurple.withOpacity(0.28),
-                      ),
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF5E17EB),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: const [
-                              Icon(Icons.account_balance_wallet, color: Colors.white, size: 18),
-                              SizedBox(width: 8),
-                              Text(
-                                'Withdraw',
-                                style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
-                              ),
-                            ],
+                    right: 16,
+                    top: _tutorialStep == 1 ? 128 : 196,
+                    child: ScaleTransition(
+                      scale: _pulseAnim,
+                      child: Container(
+                        width: 158,
+                        height: 158,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: kAccentPurple.withOpacity(0.32)),
+                        child: Center(
+                          child: Container(
+                            width: 126,
+                            height: 36,
+                            decoration: BoxDecoration(color: kBoxPurple, borderRadius: BorderRadius.circular(10)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Iconsax.wallet_25, color: Colors.white, size: 15),
+                                const SizedBox(width: 6),
+                                Text(_tutorialStep == 1 ? 'Add Coins' : 'Withdraw', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const Positioned(
-                    bottom: 85,
-                    left: 16,
-                    right: 16,
-                    child: Text(
-                      'Tap here to withdraw points from wallet',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    top: 395,
+                    child: Text(_tutorialStep == 1 ? 'Tap here to add points in wallet' : 'Tap here to withdraw points from wallet', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
                   ),
                 ],
               ),
@@ -221,45 +141,35 @@ class _WalletTabState extends State<WalletTab> {
     );
   }
 
-  Widget _walletRow({
-    required String label,
-    required String value,
-    required String buttonText,
-    required VoidCallback onTap,
-  }) {
+  Widget _walletRow({required String label, required String value, String? btnText, VoidCallback? onBtnTap}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
-            ),
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+            const SizedBox(height: 3),
+            Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
           ],
         ),
-        SizedBox(
-          width: 165,
-          height: 40,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF5E17EB),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: onTap,
-            icon: const Icon(Icons.account_balance_wallet, color: Colors.white, size: 17),
-            label: Text(
-              buttonText,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+        if (btnText != null)
+          SizedBox(
+            width: 126,
+            height: 35,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: kBoxPurple, padding: const EdgeInsets.symmetric(horizontal: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+              onPressed: onBtnTap,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Iconsax.wallet_25, color: Colors.white, size: 14),
+                  const SizedBox(width: 6),
+                  Text(btnText, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }

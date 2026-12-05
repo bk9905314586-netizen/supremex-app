@@ -1,128 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_theme.dart';
+import '../../core/firebase_service.dart';
 import 'match_list_screen.dart';
 
-class GameModesScreen extends StatefulWidget {
-  final String parentCardId;
-  final String parentTitle;
+class ModeGridScreen extends StatelessWidget {
+  final String uid;
+  final String cardKey;
+  final String screenTitle;
 
-  const GameModesScreen({
-    super.key,
-    required this.parentCardId,
-    required this.parentTitle,
-  });
-
-  @override
-  State<GameModesScreen> createState() => _GameModesScreenState();
-}
-
-class _GameModesScreenState extends State<GameModesScreen> {
-  List> modes = [
-    {'id': 'full_map', 'name': 'FULL MAP', 'image': ''},
-    {'id': 'survival', 'name': 'SURVIVAL', 'image': ''},
-    {'id': 'full_map_2', 'name': 'FULL MAP 2', 'image': ''},
-    {'id': 'lw_1v1', 'name': 'LONE WOLF 1V1', 'image': ''},
-    {'id': 'lw_2v2', 'name': 'LONE WOLF 2V2', 'image': ''},
-    {'id': 'lw_low', 'name': 'LW LOW ENTRY', 'image': ''},
-    {'id': 'cs_1v1', 'name': 'CLASH SQUAD 1V1', 'image': ''},
-    {'id': 'cs_2v2', 'name': 'CLASH SQUAD', 'image': ''},
-    {'id': 'cs_low', 'name': 'CS LOW ENTRY', 'image': ''},
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _listenModes();
-  }
-
-  void _listenModes() {
-    FirebaseDatabase.instance
-        .ref('game_modes/${widget.parentCardId}')
-        .onValue
-        .listen((event) {
-      final data = event.snapshot.value;
-      if (data is Map && mounted) {
-        final List> loaded = [];
-        data.forEach((key, val) {
-          if (val is Map) {
-            loaded.add({
-              'id': key.toString(),
-              'name': val['name']?.toString() ?? 'MODE',
-              'image': val['image']?.toString() ?? '',
-            });
-          }
-        });
-        if (loaded.isNotEmpty) {
-          setState(() => modes = loaded);
-        }
-      }
-    });
-  }
+  const ModeGridScreen({super.key, required this.uid, required this.cardKey, required this.screenTitle});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Supreme X'),
-      ),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(14),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
-          childAspectRatio: 0.78,
-        ),
-        itemCount: modes.length,
-        itemBuilder: (context, index) {
-          final mode = modes[index];
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => MatchListScreen(
-                    modeId: mode['id']!,
-                    modeName: mode['name']!,
-                  ),
+      backgroundColor: kBgBlack,
+      appBar: AppBar(backgroundColor: kHeaderPurple, elevation: 0, title: Text(screenTitle, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold))),
+      body: StreamBuilder<DatabaseEvent>(
+        stream: dbRef.child('exclusive_cards/$cardKey/modes').onValue,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: kAccentPurple));
+          }
+          if (!snapshot.hasData || !snapshot.data!.snapshot.exists || snapshot.data!.snapshot.value == null) {
+            return const Center(child: Text('No Game Modes Added Yet.', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold)));
+          }
+
+          final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
+          final entries = raw.entries.toList();
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(12),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 12, childAspectRatio: 0.78),
+            itemCount: entries.length,
+            itemBuilder: (_, i) {
+              final modeId = entries[i].key;
+              final modeData = Map<String, dynamic>.from(entries[i].value as Map);
+              final name = (modeData['name'] ?? 'MODE').toString();
+              final img = (modeData['image'] ?? '').toString();
+
+              return GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TournamentListScreen(uid: uid, cardKey: cardKey, modeId: modeId, modeName: name))),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(color: kCardPurple, borderRadius: BorderRadius.circular(10), border: Border.all(color: kCardBorder, width: 0.8)),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(9), child: safeNetworkImage(img, fit: BoxFit.cover)),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                  ],
                 ),
               );
             },
-            child: Column(
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.cardBorder, width: 1.5),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
-                      child: safeNetworkImage(
-                        mode['image'],
-                        fallbackAsset: 'assets/images/default_logo.png',
-                        width: double.infinity,
-                        height: double.infinity,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  mode['name']!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
           );
         },
       ),

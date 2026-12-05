@@ -1,216 +1,110 @@
 import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_theme.dart';
 
-class MatchResultScreen extends StatelessWidget {
-  final Map<String, dynamic> matchData;
-  const MatchResultScreen({super.key, required this.matchData});
+class MatchResultDetailScreen extends StatelessWidget {
+  final Map<String, dynamic> match;
+  const MatchResultDetailScreen({super.key, required this.match});
 
   @override
   Widget build(BuildContext context) {
-    final title = matchData['title']?.toString() ?? 'BATTLE OF WARRIORS | SOLO';
-    final matchNumber = matchData['matchNumber']?.toString() ?? '148398';
-    final schedule = matchData['schedule']?.toString() ?? '04/12/2026 09:00 pm';
-    final prizePool = matchData['prizePool']?.toString() ?? '290(%)';
-    final perKill = matchData['perKill']?.toString() ?? '6(%)';
-    final entryFee = matchData['entryFee']?.toString() ?? '7';
+    final title = (match['title'] ?? 'Match Result').toString();
+    final banner = (match['bannerImage'] ?? '').toString();
+    final schedule = (match['schedule'] ?? '').toString();
+    final prizePool = (match['prizePool'] ?? '0').toString();
+    final perKill = (match['perKill'] ?? '0').toString();
+    final entryFee = (match['entryFee'] ?? '0').toString();
 
-    // Results list from Firebase (or default sample matching Screenshot 23)
-    final rawResults = matchData['resultsList'];
-    final List> results = [];
-    if (rawResults is List) {
-      for (final item in rawResults) {
-        if (item is Map) results.add(Map<String, dynamic>.from(item));
+    final List> winners = [];
+    if (match['winners'] is List) {
+      for (var w in (match['winners'] as List)) {
+        if (w is Map) winners.add(Map<String, dynamic>.from(w));
       }
-    } else if (rawResults is Map) {
-      rawResults.forEach((_, v) {
-        if (v is Map) results.add(Map<String, dynamic>.from(v));
-      });
     }
 
-    if (results.isEmpty) {
-      results.addAll([
-        {'rank': '1', 'name': 'Lucky_9127', 'kills': '5', 'winning': '30.00'},
-        {'rank': '2', 'name': 'FairiDo3845Y', 'kills': '4', 'winning': '24'},
-        {'rank': '3', 'name': '❖ARYAN_YT?^', 'kills': '3', 'winning': '18'},
-      ]);
+    final List> results = [];
+    if (match['results'] is List) {
+      for (var r in (match['results'] as List)) {
+        if (r is Map) results.add(Map<String, dynamic>.from(r));
+      }
     }
-
-    final winner = results.first;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Match Result')),
+      backgroundColor: kBgBlack,
+      appBar: AppBar(backgroundColor: kHeaderPurple, elevation: 0, title: const Text('Match Result', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold))),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Banner with Reload Badge
-            Stack(
-              alignment: Alignment.topCenter,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: safeNetworkImage(
-                    matchData['banner']?.toString(),
-                    fallbackAsset: 'assets/images/default_banner.png',
-                    width: double.infinity,
-                    height: 165,
-                  ),
-                ),
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.refresh, color: Colors.black54, size: 22),
-                ),
-              ],
-            ),
+            ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(height: 132, width: double.infinity, child: safeNetworkImage(banner, fit: BoxFit.cover))),
+            const SizedBox(height: 8),
+            Text(title, style: const TextStyle(color: kAccentOrange, fontSize: 13.5, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, children: [_pill('Organised on $schedule'), _pill('Winning Prize : $prizePool'), _pill('Per Kill : $perKill'), _pill('Entry Fee : ', coin: entryFee)]),
             const SizedBox(height: 12),
-
-            // Orange Title
-            Text(
-              '$title - Match #$matchNumber',
-              style: const TextStyle(
-                color: AppColors.accentOrange,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // White Info Pills
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                _pill('Organised on $schedule'),
-                _pill('Winning Prize : $prizePool'),
-                _pill('Per Kill : $perKill'),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Entry Fee : ', style: TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700)),
-                      const Icon(Icons.monetization_on, color: Colors.amber, size: 17),
-                      Text('  $entryFee', style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            // Winner Table Card
-            _tableCard(
-              headerTitle: 'Winner',
-              rows: [winner],
-            ),
-            const SizedBox(height: 16),
-
-            // Full Match Result Table Card
-            _tableCard(
-              headerTitle: 'Match Result',
-              rows: results,
-            ),
+            _resultTableCard('Winner', winners),
+            const SizedBox(height: 12),
+            _resultTableCard('Match Result', results),
           ],
         ),
       ),
     );
   }
 
-  Widget _pill(String text) {
+  Widget _pill(String text, {String? coin}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)),
-      child: Text(
-        text,
-        style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(text, style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold)),
+          if (coin != null) ...[const GoldCoinIcon(size: 14), Text(' $coin', style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold))]
+        ],
       ),
     );
   }
 
-  Widget _tableCard({required String headerTitle, required List> rows}) {
+  Widget _resultTableCard(String headerTitle, List> rows) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Column(
         children: [
+          Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 9), color: kHeaderPurple, child: Center(child: Text(headerTitle, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold)))),
           Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            color: AppColors.appBarBg,
-            child: Center(
-              child: Text(
-                headerTitle,
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          Container(
-            color: const Color(0xFF333333),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            child: Row(
-              children: const [
-                SizedBox(width: 36, child: Text('#', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
-                Expanded(child: Text('Player Name', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
-                SizedBox(width: 60, child: Text('Kills', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
-                SizedBox(width: 80, child: Text('Winning', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            color: kTableHeaderGrey,
+            child: const Row(
+              children: [
+                SizedBox(width: 28, child: Text('#', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
+                Expanded(child: Text('Player Name', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
+                SizedBox(width: 50, child: Text('Kills', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
+                SizedBox(width: 65, child: Text('Winning', textAlign: TextAlign.right, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
               ],
             ),
           ),
           Container(
             color: Colors.white,
-            child: Column(
-              children: rows.map((r) {
-                return Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                  decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: Colors.black12)),
+            child: rows.isEmpty
+                ? const Padding(padding: EdgeInsets.all(14), child: Center(child: Text('No Data Yet.', style: TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.bold))))
+                : Column(
+                    children: List.generate(rows.length, (i) {
+                      final r = rows[i];
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black12))),
+                        child: Row(
+                          children: [
+                            SizedBox(width: 28, child: Text('${i + 1}', style: const TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.bold))),
+                            Expanded(child: Text((r['playerName'] ?? 'Player').toString(), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.bold))),
+                            SizedBox(width: 50, child: Text('${r['kills'] ?? 0}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.bold))),
+                            SizedBox(width: 65, child: Text('${r['winning'] ?? 0}', textAlign: TextAlign.right, style: const TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.bold))),
+                          ],
+                        ),
+                      );
+                    }),
                   ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 36,
-                        child: Text(
-                          r['rank']?.toString() ?? '1',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          r['name']?.toString() ?? '',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 60,
-                        child: Text(
-                          r['kills']?.toString() ?? '0',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 80,
-                        child: Text(
-                          r['winning']?.toString() ?? '0',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
           ),
         ],
       ),

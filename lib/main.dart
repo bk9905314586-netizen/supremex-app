@@ -1,30 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/app_colors.dart';
 import 'screens/auth/language_screen.dart';
 import 'screens/auth/welcome_screen.dart';
-import 'screens/auth/signup_login_screen.dart';
 import 'screens/home/main_nav_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: AppColors.appBarBg,
-    statusBarIconBrightness: Brightness.light,
-  ));
-
   await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: 'AIzaSyDt4bFIgWUljrMviy41835yISSmr_q9DZ4',
-      appId: '1:966086902438:web:23954def86135be5f8aa67',
-      messagingSenderId: '966086902438',
-      projectId: 'supremex-27bb2',
-      databaseURL: 'https://supremex-27bb2-default-rtdb.asia-southeast1.firebasedatabase.app',
-      storageBucket: 'supremex-27bb2.firebasestorage.app',
+      apiKey: "AIzaSyDummyKeyReplaceIfNeeded",
+      appId: "1:100000000000:android:supremex27bb2",
+      messagingSenderId: "100000000000",
+      projectId: "supremex-27bb2",
+      databaseURL: "https://supremex-27bb2-default-rtdb.asia-southeast1.firebasedatabase.app",
     ),
   );
-
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+  ));
   runApp(const SupremeXApp());
 }
 
@@ -38,27 +35,52 @@ class SupremeXApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: AppColors.background,
-        fontFamily: 'Rajdhani',
-        appBarTheme: const AppBarTheme(
-          backgroundColor: AppColors.appBarBg,
-          elevation: 0,
-          iconTheme: IconThemeData(color: Colors.white),
-          titleTextStyle: TextStyle(
-            fontFamily: 'Rajdhani',
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
+        scaffoldBackgroundColor: kBgBlack,
+        primaryColor: kAccentPurple,
+        fontFamily: 'Roboto',
       ),
-      initialRoute: '/language',
-      routes: {
-        '/language': (context) => const LanguageScreen(),
-        '/welcome': (context) => const WelcomeScreen(),
-        '/auth': (context) => const SignupLoginScreen(),
-        '/home': (context) => const MainNavScreen(),
-      },
+      home: const SplashGateScreen(),
+    );
+  }
+}
+
+class SplashGateScreen extends StatefulWidget {
+  const SplashGateScreen({super.key});
+
+  @override
+  State<SplashGateScreen> createState() => _SplashGateScreenState();
+}
+
+class _SplashGateScreenState extends State<SplashGateScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _checkSession();
+  }
+
+  Future<void> _checkSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedUid = prefs.getString('user_uid');
+    final langDone = prefs.getBool('lang_done') ?? false;
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+
+    if (savedUid != null && savedUid.isNotEmpty) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainDashboard(uid: savedUid)));
+    } else if (!langDone) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LanguageSelectionScreen()));
+    } else {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const OnboardingSliderScreen()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBgBlack,
+      body: Center(
+        child: ClipOval(child: Image.asset(kDefaultLogoAsset, width: 90, height: 90, fit: BoxFit.cover)),
+      ),
     );
   }
 }

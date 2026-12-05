@@ -1,245 +1,146 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
-import 'package:intl/intl.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_theme.dart';
+import '../../core/firebase_service.dart';
+import 'transactions_screen.dart';
 
-class WithdrawScreen extends StatefulWidget {
-  const WithdrawScreen({super.key});
+class WithdrawMoneyScreen extends StatefulWidget {
+  final String uid;
+  final double winningBalance;
+
+  const WithdrawMoneyScreen({super.key, required this.uid, required this.winningBalance});
 
   @override
-  State<WithdrawScreen> createState() => _WithdrawScreenState();
+  State<WithdrawMoneyScreen> createState() => _WithdrawMoneyScreenState();
 }
 
-class _WithdrawScreenState extends State<WithdrawScreen> {
-  final TextEditingController detailsCtrl = TextEditingController();
-  final TextEditingController amountCtrl = TextEditingController();
-
-  // 0 = UPI ID, 1 = Google Play Redeem Code, 2 = Fampay
-  int selectedMethod = 0;
-  bool loading = false;
-
-  String get _methodName {
-    if (selectedMethod == 1) return 'Google Play Redeem Code';
-    if (selectedMethod == 2) return 'Fampay';
-    return 'UPI ID';
-  }
-
-  String get _inputHint {
-    if (selectedMethod == 1) return 'Email / Phone for Redeem Code';
-    if (selectedMethod == 2) return 'Fampay UPI / Number';
-    return 'UPI Id';
-  }
+class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
+  final _targetCtrl = TextEditingController();
+  final _amtCtrl = TextEditingController();
+  String _method = 'UPI ID';
+  bool _loading = false;
 
   Future<void> _submitWithdraw() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    final target = _targetCtrl.text.trim();
+    final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0;
 
-    final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
-    if (amt <= 0 || detailsCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Details aur Amount dono enter karein')),
-      );
+    if (target.isEmpty) {
+      showAppToast(context, 'Enter $_method details');
+      return;
+    }
+    if (amt <= 0 || amt > widget.winningBalance) {
+      showAppToast(context, 'Insufficient Winning Balance');
       return;
     }
 
-    setState(() => loading = true);
-    try {
-      final userRef = FirebaseDatabase.instance.ref('users/$uid');
-      final snap = await userRef.get();
-      final userData = snap.value as Map? ?? {};
-      final winBal = double.tryParse(userData['winningBalance']?.toString() ?? '0') ?? 0;
+    setState(() => _loading = true);
+    final newWin = widget.winningBalance - amt;
+    await dbRef.child('users/${widget.uid}').update({'winning': newWin});
 
-      if (winBal < amt) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Insufficient Winning Balance! Sirf winning coins withdraw ho sakte hain.')),
-          );
-        }
-        return;
-      }
+    final txRef = dbRef.child('transactions/${widget.uid}').push();
+    final txId = txRef.key!;
+    final payload = {'txId': txId, 'uid': widget.uid, 'type': 'Withdraw', 'amount': amt, 'method': _method, 'details': target, 'status': 'Pending', 'date': formatDateNow()};
 
-      // Deduct winning balance immediately
-      await userRef.update({'winningBalance': winBal - amt});
+    await txRef.set(payload);
+    await dbRef.child('admin_withdrawals/$txId').set(payload);
 
-      final txRef = FirebaseDatabase.instance.ref('transactions/$uid').push();
-      final txId = txRef.key!;
-      final now = DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now());
-
-      final withdrawData = {
-        'id': txId,
-        'uid': uid,
-        'username': userData['username']?.toString() ?? 'Player',
-        'type': 'withdraw',
-        'method': _methodName,
-        'accountDetails': detailsCtrl.text.trim(),
-        'amount': amt,
-        'status': 'Pending',
-        'redeemCode': '', // Admin Panel se jab aap code dalenge toh yahan update hoga
-        'date': now,
-      };
-
-      await txRef.set(withdrawData);
-      await FirebaseDatabase.instance.ref('admin_withdrawals/$txId').set(withdrawData);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Withdraw Request Submitted! Transactions page mein status aur Redeem Code check karein.')),
-        );
-        Navigator.pop(context);
-      }
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
+    if (!mounted) return;
+    setState(() => _loading = false);
+    showAppToast(context, 'Withdrawal Request Submitted');
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => TransactionsHistoryScreen(uid: widget.uid)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final topHeader = _method == 'UPI ID' ? 'Withdraw to UPI ID' : (_method == 'Fampay' ? 'Withdraw to Fampay' : 'Withdraw Redeem Code');
+    final fieldHint = _method == 'UPI ID' ? 'UPI Id' : (_method == 'Fampay' ? 'Fampay UPI / Number' : 'Email Address for Redeem Code');
+
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Withdraw Money')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Text(
-              'Withdraw to $_methodName',
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 26),
-
-            // Underline Input 1: UPI ID / Details
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: TextField(
-                controller: detailsCtrl,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: _inputHint,
-                  hintStyle: const TextStyle(color: Colors.white60, fontSize: 16),
-                  enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.white38)),
-                  focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.primaryPurple)),
+      backgroundColor: kBgBlack,
+      appBar: AppBar(backgroundColor: kHeaderPurple, elevation: 0, title: const Text('Withdraw Money', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold))),
+      body: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              children: [
+                Text(topHeader, style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 22),
+                TextField(
+                  controller: _targetCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(hintText: fieldHint, hintStyle: const TextStyle(color: Colors.white54, fontSize: 14), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.white54)), focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: kAccentOrange))),
                 ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Underline Input 2: Coin Icon + Amount
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: TextField(
-                controller: amountCtrl,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.monetization_on, color: Colors.amber, size: 22),
-                  prefixIconConstraints: BoxConstraints(minWidth: 32),
-                  hintText: 'Amount',
-                  hintStyle: TextStyle(color: Colors.white60, fontSize: 16),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white38)),
-                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.primaryPurple)),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _amtCtrl,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: const InputDecoration(
+                    prefixIcon: Padding(padding: EdgeInsets.only(right: 8, top: 12, bottom: 12), child: GoldCoinIcon(size: 18)),
+                    prefixIconConstraints: BoxConstraints(minWidth: 26, minHeight: 20),
+                    hintText: 'Amount',
+                    hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white54)),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: kAccentOrange)),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 30),
-
-            // Withdraw to Radio Options (Exact Screenshot 26 Layout)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Withdraw to',
-                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                const SizedBox(height: 24),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(padding: EdgeInsets.only(top: 4), child: Text('Withdraw to', style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold))),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          _radioOption('UPI ID', 'UPI ID'),
+                          const SizedBox(height: 10),
+                          _radioOption('Redeem Code', 'Google Play Redeem\nCode ( 20% Commission\nCut )'),
+                          const SizedBox(height: 10),
+                          _radioOption('Fampay', 'Fampay'),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _radioOption(0, 'UPI ID'),
-                        const SizedBox(height: 14),
-                        _radioOption(1, 'Google Play Redeem\nCode ( 20% Commission\nCut )'),
-                        const SizedBox(height: 14),
-                        _radioOption(2, 'Fampay'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 36),
-
-            // WITHDRAW MONEY Purple Button
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryPurple,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: loading ? null : _submitWithdraw,
-                  child: Text(
-                    loading ? 'PROCESSING...' : 'WITHDRAW MONEY',
-                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: kAccentPurple, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                    onPressed: _loading ? null : _submitWithdraw,
+                    child: const Text('WITHDRAW MONEY', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
                   ),
                 ),
-              ),
+                const SizedBox(height: 28),
+                const Text('You can only withdraw win money.', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+              ],
             ),
-            const SizedBox(height: 28),
-
-            const Text(
-              'You can only withdraw win money.',
-              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
+          ),
+          if (_loading) const SupremeLoaderOverlay(),
+        ],
       ),
     );
   }
 
-  Widget _radioOption(int index, String label) {
-    final selected = selectedMethod == index;
+  Widget _radioOption(String val, String label) {
+    final selected = _method == val;
     return GestureDetector(
-      onTap: () => setState(() => selectedMethod = index),
+      onTap: () => setState(() => _method = val),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
+            width: 18,
+            height: 18,
             margin: const EdgeInsets.only(top: 2),
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.accentOrange, width: 2),
-            ),
-            child: selected
-                ? Center(
-                    child: Container(
-                      width: 11,
-                      height: 11,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.accentOrange,
-                      ),
-                    ),
-                  )
-                : null,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: kAccentOrange, width: 1.8)),
+            child: selected ? Center(child: Container(width: 9, height: 9, decoration: const BoxDecoration(shape: BoxShape.circle, color: kAccentOrange))) : null,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600, height: 1.2),
-            ),
-          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500))),
         ],
       ),
     );

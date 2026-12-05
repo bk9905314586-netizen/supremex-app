@@ -2,79 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_theme.dart';
+import '../../core/firebase_service.dart';
+import '../home/main_nav_screen.dart';
 
-class EarnTab extends StatefulWidget {
-  const EarnTab({super.key});
+class EarnTabScreen extends StatelessWidget {
+  final Map<String, dynamic> userData;
+  final Map<String, dynamic> appSettings;
+  final VoidCallback onWalletTap;
+  final VoidCallback onSupportTap;
 
-  @override
-  State<EarnTab> createState() => _EarnTabState();
-}
-
-class _EarnTabState extends State<EarnTab> {
-  List> earnBanners = [
-    {'image': '', 'link': ''},
-    {'image': '', 'link': ''},
-    {'image': '', 'link': ''},
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    FirebaseDatabase.instance.ref('earn_banners').onValue.listen((event) {
-      final data = event.snapshot.value;
-      if (data is Map && mounted) {
-        final List> loaded = [];
-        data.forEach((key, val) {
-          if (val is Map) {
-            loaded.add({
-              'image': val['image']?.toString() ?? '',
-              'link': val['link']?.toString() ?? '',
-            });
-          }
-        });
-        if (loaded.isNotEmpty) {
-          setState(() => earnBanners = loaded);
-        }
-      }
-    });
-  }
-
-  Future<void> _launch(String url) async {
-    if (url.trim().isEmpty) return;
-    final uri = Uri.tryParse(url.trim());
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
+  const EarnTabScreen({super.key, required this.userData, required this.appSettings, required this.onWalletTap, required this.onSupportTap});
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(14),
-      itemCount: earnBanners.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 14),
-      itemBuilder: (context, index) {
-        final item = earnBanners[index];
-        return GestureDetector(
-          onTap: () => _launch(item['link'] ?? ''),
-          child: Container(
-            height: 175,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.cardBorder, width: 1.5),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(13),
-              child: safeNetworkImage(
-                item['image'],
-                fallbackAsset: 'assets/images/default_banner.png',
-                width: double.infinity,
-                height: 175,
-              ),
-            ),
+    return Column(
+      children: [
+        SupremeTopBar(userData: userData, appSettings: appSettings, showGlobe: true, onWalletTap: onWalletTap, onSupportTap: onSupportTap),
+        Expanded(
+          child: StreamBuilder<DatabaseEvent>(
+            stream: dbRef.child('earn_banners').onValue,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData || !snapshot.data!.snapshot.exists || snapshot.data!.snapshot.value == null) {
+                return const Center(child: Text('No Earn Banners Added Yet.', style: TextStyle(color: Colors.white70, fontSize: 13.5)));
+              }
+              final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
+              final list = raw.values.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final b = list[i];
+                  return GestureDetector(
+                    onTap: () async {
+                      final link = (b['link'] ?? '').toString();
+                      if (link.isNotEmpty) {
+                        await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+                      } else {
+                        showAppToast(context, 'Link not configured');
+                      }
+                    },
+                    child: Container(
+                      height: 158,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(color: kCardPurple, borderRadius: BorderRadius.circular(14), border: Border.all(color: kCardBorder, width: 0.8)),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(13), child: safeNetworkImage((b['image'] ?? '').toString(), fit: BoxFit.cover)),
+                    ),
+                  );
+                },
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }

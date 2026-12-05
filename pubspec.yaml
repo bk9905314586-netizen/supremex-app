@@ -1,38 +1,36 @@
 name: battle15_app
-description: Supreme X eSports Tournament Application
+description: Supreme X Esports Tournament App
 publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.2.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   firebase_core: ^3.6.0
-  firebase_auth: ^5.3.1
   firebase_database: ^11.1.4
-  url_launcher: ^6.3.1
   shared_preferences: ^2.3.2
-  intl: ^0.19.0
+  font_awesome_flutter: ^10.7.0
+  iconsax: ^0.0.8
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: false
+  image_path: "assets/images/default_logo.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#19053A"
+  adaptive_icon_foreground: "assets/images/default_logo.png"
 
 flutter:
   uses-material-design: true
-
   assets:
-    - assets/images/
-
-  fonts:
-    - family: Rajdhani
-      fonts:
-        - asset: assets/fonts/Rajdhani-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Rajdhani-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Rajdhani-Bold.ttf
-          weight: 700
+    - assets/images/default_logo.png
+    - assets/images/default_banner.png

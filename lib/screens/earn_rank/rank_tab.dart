@@ -1,151 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_theme.dart';
+import '../../core/firebase_service.dart';
+import '../home/main_nav_screen.dart';
 
-class RankTab extends StatefulWidget {
-  const RankTab({super.key});
+class LeaderboardTabScreen extends StatelessWidget {
+  final Map<String, dynamic> userData;
+  final Map<String, dynamic> appSettings;
+  final VoidCallback onWalletTap;
+  final VoidCallback onSupportTap;
 
-  @override
-  State<RankTab> createState() => _RankTabState();
-}
-
-class _RankTabState extends State<RankTab> {
-  int selectedPeriod = 0; // 0 = Weekly, 1 = Monthly, 2 = Fulltime
-  List> topPlayers = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _listenLeaderboard();
-  }
-
-  void _listenLeaderboard() {
-    FirebaseDatabase.instance.ref('users').onValue.listen((event) {
-      final data = event.snapshot.value;
-      final List> list = [];
-      if (data is Map) {
-        data.forEach((key, val) {
-          if (val is Map) {
-            list.add(Map<String, dynamic>.from(val));
-          }
-        });
-      }
-      list.sort((a, b) {
-        final wA = num.tryParse(a['amountWon']?.toString() ?? '0') ?? 0;
-        final wB = num.tryParse(b['amountWon']?.toString() ?? '0') ?? 0;
-        return wB.compareTo(wA);
-      });
-      if (mounted) setState(() => topPlayers = list);
-    });
-  }
+  const LeaderboardTabScreen({super.key, required this.userData, required this.appSettings, required this.onWalletTap, required this.onSupportTap});
 
   @override
   Widget build(BuildContext context) {
-    final p1 = topPlayers.isNotEmpty ? topPlayers[0] : {'username': '--', 'amountWon': 0};
-    final p2 = topPlayers.length > 1 ? topPlayers[1] : {'username': '--', 'amountWon': 0};
-    final p3 = topPlayers.length > 2 ? topPlayers[2] : {'username': '--', 'amountWon': 0};
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        children: [
-          // Top Dark Purple Podium Container
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 12),
-            decoration: const BoxDecoration(
-              color: Color(0xFF170533),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(36),
-                bottomRight: Radius.circular(36),
-                topLeft: Radius.circular(14),
-                topRight: Radius.circular(14),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _podiumAvatar(p2, crownColor: const Color(0xFFB0BEC5), radius: 36), // 2nd Silver
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  child: _podiumAvatar(p1, crownColor: const Color(0xFFFFD600), radius: 44), // 1st Gold
-                ),
-                _podiumAvatar(p3, crownColor: const Color(0xFFCD7F32), radius: 36), // 3rd Bronze
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Weekly | Monthly | Fulltime Filter Row
-          Row(
-            children: [
-              Expanded(child: _periodBtn(0, 'Weekly')),
-              const SizedBox(width: 10),
-              Expanded(child: _periodBtn(1, 'Monthly')),
-              const SizedBox(width: 10),
-              Expanded(child: _periodBtn(2, 'Fulltime')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _podiumAvatar(Map<String, dynamic> user, {required Color crownColor, required double radius}) {
-    final name = user['username']?.toString() ?? '--';
-    final win = user['amountWon']?.toString() ?? '0';
     return Column(
       children: [
-        Icon(Icons.emoji_events_rounded, color: crownColor, size: radius == 44 ? 34 : 26),
-        const SizedBox(height: 4),
-        CircleAvatar(
-          radius: radius,
-          backgroundColor: const Color(0xFFD7CCC8),
-          child: ClipOval(
-            child: safeNetworkImage(
-              user['avatar']?.toString(),
-              fallbackAsset: 'assets/images/default_logo.png',
-              width: radius * 1.9,
-              height: radius * 1.9,
-            ),
+        SupremeTopBar(userData: userData, appSettings: appSettings, showGlobe: true, onWalletTap: onWalletTap, onSupportTap: onSupportTap),
+        Expanded(
+          child: StreamBuilder<DatabaseEvent>(
+            stream: dbRef.child('users').onValue,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData || !snapshot.data!.snapshot.exists || snapshot.data!.snapshot.value == null) {
+                return const Center(child: Text('No Players Yet.', style: TextStyle(color: Colors.white70)));
+              }
+              final raw = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
+              final players = raw.values.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+              players.sort((a, b) {
+                final wa = double.tryParse((a['winning'] ?? 0).toString()) ?? 0;
+                final wb = double.tryParse((b['winning'] ?? 0).toString()) ?? 0;
+                return wb.compareTo(wa);
+              });
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                itemCount: players.length,
+                itemBuilder: (_, i) {
+                  final p = players[i];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(color: kCardPurple, borderRadius: BorderRadius.circular(10), border: Border.all(color: kCardBorder, width: 0.8)),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 26, child: Text('#${i + 1}', style: const TextStyle(color: kAccentOrange, fontSize: 13, fontWeight: FontWeight.w900))),
+                        Container(width: 36, height: 36, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white24)), child: ClipOval(child: safeNetworkImage((p['avatarUrl'] ?? '').toString()))),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text((p['username'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold))),
+                        const GoldCoinIcon(size: 15),
+                        const SizedBox(width: 4),
+                        Text('${p['winning'] ?? 0}', style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900)),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
           ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        Text(
-          'WIN - $win',
-          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ],
-    );
-  }
-
-  Widget _periodBtn(int idx, String label) {
-    final active = selectedPeriod == idx;
-    return GestureDetector(
-      onTap: () => setState(() => selectedPeriod = idx),
-      child: Container(
-        height: 46,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? AppColors.cardDark : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? Colors.white70 : Colors.transparent,
-            width: 1.2,
-          ),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-      ),
     );
   }
 }
